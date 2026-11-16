@@ -121,12 +121,17 @@ class BaseSim:
     def fk(self):
         if self.kinematic is None:
             raise ValueError("Kinematic model is not initialized")
+        # self.base_lin_vel is in the base (pelvis) frame, but the FK expects it in the world frame
+        base_quat = np.asarray(self.root_quat, dtype=np.float64).reshape(-1)
+        base_lin_vel_w = np.asarray(self.base_lin_vel, dtype=np.float64).reshape(-1)
+        if np.linalg.norm(base_quat) > 1e-8:  # zero quat (no state yet) is treated as identity, like MuJoCo
+            base_lin_vel_w = sRot.from_quat(base_quat).apply(base_lin_vel_w)
         fk_info, fk_info_tensor = self.kinematic.forward(
             joint_pos=self.dof_pos,
             base_pos=self.root_trans,
             base_quat=self.root_quat,
             joint_vel=self.dof_vel,
-            base_lin_vel=self.base_lin_vel, 
+            base_lin_vel=base_lin_vel_w,
             base_ang_vel=self.base_ang_vel
         )
         return fk_info, fk_info_tensor

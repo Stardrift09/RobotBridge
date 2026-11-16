@@ -1,6 +1,6 @@
 import os
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import mujoco
 import numpy as np
@@ -101,10 +101,18 @@ class MujocoKinematics:
         joint_vel: Optional[np.ndarray] = None,
         base_lin_vel: Optional[np.ndarray] = None,
         base_ang_vel: Optional[np.ndarray] = None,
-    ) -> Dict[str, Dict[str, np.ndarray]]:
+    ) -> Tuple[Dict[str, Dict[str, np.ndarray]], np.ndarray]:
         """
         perform one forward kinematics, return the pose and velocity information of each body
-        parameters: base_quat is input as XYZW, and the function will convert it to WXYZ internally
+        parameters (MuJoCo free joint conventions):
+            base_quat: XYZW, converted to WXYZ internally
+            base_lin_vel: linear velocity of the root body origin, in the WORLD frame
+            base_ang_vel: angular velocity of the root body, in the root BODY (local) frame
+        outputs, per body (all in the world frame):
+            pos / quat (XYZW): body frame origin and orientation
+            lin_vel: linear velocity of the body's centre of mass (same as Isaac Lab body_lin_vel_w)
+            ang_vel: angular velocity of the body
+        tensor rows are [pos(3), quat(4), lin_vel(3), ang_vel(3)], world body excluded
         """
         assert joint_pos.shape[0] == self.num_joints, (
             f"Expected joint_pos of shape ({self.num_joints},), got {joint_pos.shape}"
@@ -146,8 +154,11 @@ class MujocoKinematics:
             name = mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_BODY, i)  # pyright: ignore[reportAttributeAccessIssue]
             pos = self.data.xpos[i].copy()
             quat = self.data.xquat[i].copy()[[1, 2, 3, 0]]  # wxyz -> xyzw
-            lin_vel = self.data.cvel[i].copy()[3:]
-            ang_vel = self.data.cvel[i].copy()[0:3]
+            # cvel = [ang(3), lin(3)], where lin is the velocity of the point at the subtree COM of the
+            # kinematic root (i.e. the whole-robot COM), not of this body. Shift it to this body's own COM.
+            ang_vel = self.data.cvel[i][0:3].copy()
+            com_offset = self.data.xipos[i] - self.data.subtree_com[self.model.body_rootid[i]]
+            lin_vel = self.data.cvel[i][3:] + np.cross(ang_vel, com_offset)
             body_info[name] = {
                 "pos": pos,
                 "quat": quat,
