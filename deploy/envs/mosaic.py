@@ -192,6 +192,10 @@ class MosaicEnv(BaseEnv):
         self.teleop_pos_smoothed = None
         self.teleop_vel_smoothed = None
 
+        if self.simulator.is_real:
+            # On the robot, calibrate() moves to this pose at a limited speed. (_interpolate_to_motion_start
+            # below is timed by the simulator's physics; on the robot its commands go out within a millisecond.)
+            self.init_ref_dof_pos = self._policy_vector_to_sim(self.motion_loader.joint_pos)
         super().reset()
         if not self.eval_mode:
             self._interpolate_to_motion_start()

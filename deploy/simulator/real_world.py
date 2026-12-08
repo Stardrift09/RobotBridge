@@ -35,6 +35,9 @@ class RealWorld(BaseSim):
     
     def _load_asset(self):
         super()._load_asset()
+        # Asset gains for calibrate(): a mosaic env replaces self.kps / self.kds with the policy's (softer) gains.
+        self.calib_kps = self.kps.copy()
+        self.calib_kds = self.kds.copy()
         self.joint_serial_num = self.cfg.asset.joint_order
         self.policy_joint_order = list(self.joint_serial_num.keys())
         # index for policy to robot
@@ -268,6 +271,7 @@ class RealWorld(BaseSim):
         print("real_world")
         self.get_state()
         if refresh:
+            is_mosaic = getattr(self.cfg.control, 'is_mosaic', False)
             # Handle init_ref_dof_pos if provided
             current_default_angles = self.default_angles.copy()[self.active_dof_idx]
             if init_ref_dof_pos is not None:
@@ -282,31 +286,45 @@ class RealWorld(BaseSim):
                             if idx < len(ref_dof_pos_flat) and idx < len(current_default_angles):
                                 current_default_angles[idx] = ref_dof_pos_flat[idx]
             
+            # is_mosaic: move to the pose handed in by the env (the motion's first frame)
+            goal_pos = current_default_angles.copy()
+            if is_mosaic and init_ref_dof_pos is not None:
+                goal_pos = np.asarray(init_ref_dof_pos, dtype=goal_pos.dtype).reshape(-1)[self.active_dof_idx]
+
             logger.info('Calibraiting..., Press R2 to continue')
             while True:
+                time.sleep(0.01)  # without it this loop starves the LCM thread (GIL) and R2/state arrive late
                 if self.right_lower_right_switch_pressed:
                     logger.info('R2 button pressed, Start Calibrating...')
                     self.right_lower_right_switch_pressed = False
                     break
 
-            cur_dof_pos = self.dof_pos
-            final_goal = np.zeros_like(current_default_angles)
-            default_pos = current_default_angles.copy()
-            target = cur_dof_pos - default_pos
+            self.get_state()  # the pose may have changed while waiting for the button
+            cur_dof_pos = self.dof_pos.copy()
+            target = cur_dof_pos - goal_pos  # remaining offset from the goal pose, shrinks to zero
             target_seq = []
-            while np.max(np.abs(target-final_goal))>0.01:
-                target-=np.clip((target-final_goal), -0.05, 0.05)
+            while np.max(np.abs(target))>0.01:
+                target-=np.clip(target, -0.05, 0.05)
                 target_seq += [copy.deepcopy(target)]
+            if is_mosaic:
+                target_seq += [np.zeros_like(target)]  # end exactly on the goal
+                policy_gains = (self.kps, self.kds)
+                self.kps, self.kds = self.calib_kps, self.calib_kds
             for tgt in target_seq:
                 step_start=time.time()
-                next_tgt = tgt/self.cfg.control.action_scale
-                self.apply_action(next_tgt[None,])
+                if is_mosaic:
+                    self.apply_action((goal_pos + tgt)[None,])  # absolute joint targets
+                else:
+                    self.apply_action((tgt/self.cfg.control.action_scale)[None,])  # offsets from the default pose
                 self.get_state()
                 time_till_next_step = self.high_dt - (time.time()-step_start)
                 if time_till_next_step>0:
                     time.sleep(time_till_next_step)
+            if is_mosaic:
+                self.kps, self.kds = policy_gains
             logger.info('Calibration Done. Press R2 to continue')
             while True:
+                time.sleep(0.01)
                 if self.right_lower_right_switch_pressed:
                     logger.info('R2 pressed again, Communication built between policy layer and transition layer!')
                     self.right_lower_right_switch_pressed = False
