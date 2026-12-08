@@ -203,7 +203,10 @@ class RealWorld(BaseSim):
                             fk_info, _ = self.fk_teleop()
                             self.teleop_quat = fk_info[self.torso_name]['quat']
 
-    def apply_action(self, action):
+    def apply_action(self, action, kps=None, kds=None):
+        """kps / kds (sim joint order): gains for this command only; default self.kps / self.kds."""
+        kps = self.kps if kps is None else kps
+        kds = self.kds if kds is None else kds
         self.act = action.copy()
         action = action.squeeze(0)
         action_is_absolute = getattr(self.cfg.control, 'action_is_absolute', False)
@@ -236,8 +239,8 @@ class RealWorld(BaseSim):
         cmd = pd_tau_targets_lcmt()
         cmd.q_des = dof_target_pos.copy()
         cmd.qd_des = np.zeros_like(dof_target_pos)
-        cmd.kp = self.kps.copy()[self.idx_p2r]
-        cmd.kd = self.kds.copy()[self.idx_p2r]
+        cmd.kp = np.asarray(kps)[self.idx_p2r]
+        cmd.kd = np.asarray(kds)[self.idx_p2r]
         cmd.tau_ff = np.zeros_like(dof_target_pos)
         cmd.se_contactState = np.zeros(2)
         cmd.timestamp_us = int(time.time()*10**6)
@@ -308,20 +311,17 @@ class RealWorld(BaseSim):
                 target_seq += [copy.deepcopy(target)]
             if action_is_absolute:
                 target_seq += [np.zeros_like(target)]  # end exactly on the goal
-                policy_gains = (self.kps, self.kds)
-                self.kps, self.kds = self.calib_kps, self.calib_kds
             for tgt in target_seq:
                 step_start=time.time()
                 if action_is_absolute:
-                    self.apply_action((goal_pos + tgt)[None,])  # absolute joint targets
+                    # asset gains: the policy's softer gains (set by MosaicEnv) cannot hold the pose without the policy
+                    self.apply_action((goal_pos + tgt)[None,], kps=self.calib_kps, kds=self.calib_kds)  # absolute joint targets
                 else:
                     self.apply_action((tgt/self.cfg.control.action_scale)[None,])  # offsets from the default pose
                 self.get_state()
                 time_till_next_step = self.high_dt - (time.time()-step_start)
                 if time_till_next_step>0:
                     time.sleep(time_till_next_step)
-            if action_is_absolute:
-                self.kps, self.kds = policy_gains
             logger.info('Calibration Done. Press R2 to continue')
             while True:
                 time.sleep(0.01)
