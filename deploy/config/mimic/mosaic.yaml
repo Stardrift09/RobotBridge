@@ -7,6 +7,8 @@ policy:
   eval_mode: false
   history_length: 5
   save_video: false
+  video_path: null
+  video_size: [960, 720]
 
 motion:
   motion_path: ./data/motion/g1_lafan_dance1_subject3.npz

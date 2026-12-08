@@ -16,9 +16,9 @@ import collections
 
 info_pub = DataPublisher()
 import os
+import subprocess
 from pathlib import Path
 
-import imageio
 import mujoco
 
 class MosaicEnv(BaseEnv):
@@ -102,14 +102,29 @@ class MosaicEnv(BaseEnv):
         self.init_video()
 
     def init_video(self):
-        self.video_fps = 30
         self.dt = self.simulator.high_dt
-        self.render_every = int(1 / (self.video_fps * self.dt))
+        self.render_every = max(1, round(1 / (30 * self.dt)))  # ~30 fps target
+        self.video_fps = 1.0 / (self.render_every * self.dt)    # plays back in real time
         self.video_step_counter = 0
         self.video_episode_counter = 0
-        self.frames = []
-        
-        # self.offscreen_renderer = mujoco.Renderer(self.simulator.mujoco_model, height=640, width=480)
+        self.video_writer = None
+        self.video_file = None
+        self.offscreen_renderer = None
+        if not self.policy_cfg.get("save_video", False) or getattr(self.simulator, "mujoco_model", None) is None:
+            return
+
+        # Offscreen render with a camera that follows the pelvis (works without the viewer; headless: MUJOCO_GL=egl)
+        model = self.simulator.mujoco_model
+        self.video_width, self.video_height = (int(v) for v in self.policy_cfg.get("video_size", [960, 720]))
+        model.vis.global_.offwidth = max(model.vis.global_.offwidth, self.video_width)
+        model.vis.global_.offheight = max(model.vis.global_.offheight, self.video_height)
+        self.offscreen_renderer = mujoco.Renderer(model, height=self.video_height, width=self.video_width)
+        self.video_cam = mujoco.MjvCamera()
+        self.video_cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
+        self.video_cam.trackbodyid = max(1, mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "pelvis"))
+        self.video_cam.distance = 3.0
+        self.video_cam.azimuth = 180
+        self.video_cam.elevation = -10
 
     # --------------------------------------------------------------------- #
     # Public API from agent
@@ -476,24 +491,46 @@ class MosaicEnv(BaseEnv):
         self.hard_reset = False
 
     def check_save_video(self):
-        if len(self.frames) > 0 and not self.hard_reset:
-            self.save_video()
+        if self.video_writer is not None:
+            self.save_video(keep=not self.hard_reset)
 
-        self.frames = []
         self.video_step_counter = 0
         self.video_episode_counter += 1
 
-    def save_video(self):
-        filename = f"/home/ws/hbs/RobotBridge/videos_offline/episode_{self.video_episode_counter}.mp4"
-        print(f"Saving video: {filename}")
-        imageio.mimsave(filename, self.frames, fps=self.video_fps)
-        self.frames = []
+    def _video_filename(self):
+        # mimic.policy.video_path (default videos/episode.mp4); later episodes get a _<n> suffix
+        root, ext = os.path.splitext(self.policy_cfg.get("video_path") or "videos/episode.mp4")
+        suffix = f"_{self.video_episode_counter}" if self.video_episode_counter > 0 else ""
+        return f"{root}{suffix}{ext or '.mp4'}"
+
+    def _open_video_writer(self):
+        # Frames are streamed to ffmpeg instead of being kept in memory (a 4-minute clip is ~6000 frames).
+        self.video_file = self._video_filename()
+        os.makedirs(os.path.dirname(os.path.abspath(self.video_file)), exist_ok=True)
+        cmd = ["ffmpeg", "-y", "-loglevel", "error",
+               "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{self.video_width}x{self.video_height}",
+               "-r", f"{self.video_fps:g}", "-i", "-",
+               "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", self.video_file]
+        self.video_writer = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+
+    def save_video(self, keep: bool = True):
+        if self.video_writer is None:
+            return
+        self.video_writer.stdin.close()
+        self.video_writer.wait()
+        self.video_writer = None
+        if keep:
+            logger.info("Saved video: {}", os.path.abspath(self.video_file))
+        else:
+            os.remove(self.video_file)
 
     def sample_video_frame(self):
+        if self.offscreen_renderer is None:
+            return
         if self.video_step_counter % self.render_every == 0:
-
-            self.offscreen_renderer.update_scene(self.simulator.mujoco_data, camera=self.simulator.viewer.cam) # 或者用 ID
-            pixels = self.offscreen_renderer.render()
-            self.frames.append(pixels)
+            if self.video_writer is None:
+                self._open_video_writer()
+            self.offscreen_renderer.update_scene(self.simulator.mujoco_data, camera=self.video_cam)
+            self.video_writer.stdin.write(self.offscreen_renderer.render().tobytes())
 
         self.video_step_counter += 1

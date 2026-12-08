@@ -63,6 +63,9 @@ class BeyondMimicSimAgent(MosaicAgent):
                 )
             if self.env.terminated or self.env.motion_loader.cur_motion_end or (0 < max_steps <= n_steps):
                 break
+        self.env.save_video()  # finalise the mp4 if mimic.policy.save_video=true
+        if getattr(self.env.simulator, "viewer", None) is not None:
+            self.env.simulator.viewer.close()  # otherwise the passive viewer segfaults at interpreter exit
 
         summary = self._summarize(n_steps, time.time() - t0)
         out = self.config.get("out", None)

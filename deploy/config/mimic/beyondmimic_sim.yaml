@@ -6,7 +6,9 @@ policy:
   use_estimator: false
   eval_mode: false
   history_length: 1
-  save_video: false
+  save_video: false               # true: record an mp4 (offscreen, camera follows the pelvis)
+  video_path: null                # default videos/episode.mp4; eval_beyondmimic.sh sets <out_dir>/<robot>.mp4
+  video_size: [960, 720]          # width, height
   init_from_motion: true          # start exactly at the aligned reference frame 0 (pose + velocities)
   terminate_like_training: true   # BeyondMimic termination thresholds (flag only, no reset)
   term_anchor_z: 0.25
