@@ -16,6 +16,8 @@ class MosaicAgent(BaseAgent):
         if not hasattr(self.env, "configure_from_modelmeta"):
             raise AttributeError("Environment does not support Mosaic metadata configuration.")
         self.env.configure_from_modelmeta(model_meta)
+        # BeyondMimic exports take the reference frame index as a second input; the actions do not depend on it.
+        self.needs_time_step = any(i.name == "time_step" for i in self.policy.get_inputs())
         logger.info(
             "Mosaic policy metadata loaded. Joints: {} Anchor body: {}",
             len(model_meta.joint_names),
@@ -27,6 +29,8 @@ class MosaicAgent(BaseAgent):
         self.time = time.time()
         while True:
             inputs = {key: obs_buf_dict[key].astype(np.float32) for key in obs_buf_dict}
+            if self.needs_time_step:
+                inputs["time_step"] = np.array([[self.env.motion_loader.timestep]], dtype=np.float32)
             ort_outputs = self.policy.run(None, inputs)
             action = ort_outputs[0]
 
@@ -47,6 +51,8 @@ class MosaicAgent(BaseAgent):
         self.time = time.time()
         while True:
             inputs = {key: obs_buf_dict[key].astype(np.float32) for key in obs_buf_dict}
+            if self.needs_time_step:
+                inputs["time_step"] = np.array([[self.env.motion_loader.timestep]], dtype=np.float32)
             ort_outputs = self.policy.run(None, inputs)
             action = ort_outputs[0]
 
