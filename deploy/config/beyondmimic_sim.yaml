@@ -1,0 +1,29 @@
+# BeyondMimic sim2sim evaluation in MuJoCo.
+#   python run.py --config-name=beyondmimic_sim \
+#       mimic.policy.checkpoint=/abs/path/policy.onnx \
+#       mimic.motion.motion_path=/abs/path/motion.npz \
+#       mimic.policy.out=logs/bm_eval/run.json \
+#       [robot=g1_29dof_bm]            # MJCF with BeyondMimic's per-joint armature, no joint damping/friction
+#       [robot.control.viewer=true robot.control.real_time=true]
+defaults:
+  - robot: g1_29dof
+  - obs: mosaic
+  - sim: mujoco
+  - env: beyondmimic_sim
+  - agent: beyondmimic_sim
+  - mimic: beyondmimic_sim
+  - _self_
+
+device: cpu
+
+robot:
+  control:
+    use_teleop: false
+    viewer: false
+    real_time: false
+    is_mosaic: true
+    update_with_fk: true
+
+sim:
+  config:
+    marker: false

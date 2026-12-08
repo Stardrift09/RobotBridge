@@ -1,0 +1,9 @@
+_target_: agents.beyondmimic_sim_agent.BeyondMimicSimAgent
+_recursive_: True
+env: ${env}
+config:
+  checkpoint: ${mimic.policy.checkpoint}
+  device: ${device}
+  max_steps: ${mimic.policy.max_steps}
+  out: ${mimic.policy.out} # TODO: use log_dir
+  log_every: 500 # log every n timesteps

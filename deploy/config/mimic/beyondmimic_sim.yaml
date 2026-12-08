@@ -1,0 +1,77 @@
+policy:
+  checkpoint: ???                 # BeyondMimic ONNX (play.py export); metadata drives joints/gains/obs layout
+  without_state_estimator: false  # only used when the ONNX carries no `observation_names`
+  action_beta: 1.0
+  max_timestep: -1
+  use_estimator: false
+  eval_mode: false
+  history_length: 1
+  save_video: false
+  init_from_motion: true          # start exactly at the aligned reference frame 0 (pose + velocities)
+  terminate_like_training: true   # BeyondMimic termination thresholds (flag only, no reset)
+  term_anchor_z: 0.25
+  term_anchor_ori: 0.8
+  term_ee_z: 0.25
+  base_lin_vel_at_com: false      # true: pelvis COM velocity (Isaac root_lin_vel_b) instead of the link-origin velocity
+  sim_fall_check: false           # RobotBridge pelvis |roll|/|pitch| > 1.2 rad check (not a BeyondMimic termination)
+  start_frame: 0                  # reference frame to start from
+  max_steps: -1                   # -1: run the whole motion once
+  out: null                       # JSON summary path
+
+motion:
+  motion_path: ???
+  playback_speed: 1.0
+  loop: false
+  override_robot_anchor_pos: false
+  interp_steps: 5
+  anchor_body_name: "torso_link"
+  command_horizon: 1
+  command_velocity: true
+  body_names: [
+    "pelvis",
+    "left_hip_roll_link",
+    "left_knee_link",
+    "left_ankle_roll_link",
+    "right_hip_roll_link",
+    "right_knee_link",
+    "right_ankle_roll_link",
+    "torso_link",
+    "left_shoulder_roll_link",
+    "left_elbow_link",
+    "left_wrist_yaw_link",
+    "right_shoulder_roll_link",
+    "right_elbow_link",
+    "right_wrist_yaw_link",
+  ]
+  body_names_all: [
+    "pelvis",
+    "left_hip_pitch_link",
+    "right_hip_pitch_link",
+    "waist_yaw_link",
+    "left_hip_roll_link",
+    "right_hip_roll_link",
+    "waist_roll_link",
+    "left_hip_yaw_link",
+    "right_hip_yaw_link",
+    "torso_link",
+    "left_knee_link",
+    "right_knee_link",
+    "left_shoulder_pitch_link",
+    "right_shoulder_pitch_link",
+    "left_ankle_pitch_link",
+    "right_ankle_pitch_link",
+    "left_shoulder_roll_link",
+    "right_shoulder_roll_link",
+    "left_ankle_roll_link",
+    "right_ankle_roll_link",
+    "left_shoulder_yaw_link",
+    "right_shoulder_yaw_link",
+    "left_elbow_link",
+    "right_elbow_link",
+    "left_wrist_roll_link",
+    "right_wrist_roll_link",
+    "left_wrist_pitch_link",
+    "right_wrist_pitch_link",
+    "left_wrist_yaw_link",
+    "right_wrist_yaw_link",
+  ]

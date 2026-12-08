@@ -1,0 +1,3 @@
+defaults:
+  - /asset: g1_29dof_bm
+  - /control: g1_29dof_bm
