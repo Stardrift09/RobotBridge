@@ -36,6 +36,11 @@ class MujocoKinematics:
         self.has_free_joint = (
             self.model.jnt_type[0] == mujoco.mjtJoint.mjJNT_FREE if self.model.njnt > 0 else False  # pyright: ignore[reportAttributeAccessIssue]
         )
+        if not self.has_free_joint:
+            # Without a free joint, forward() would silently ignore base_pos / base_quat.
+            raise NotImplementedError(
+                f"[MujocoKinematics] {self.cfg.xml_path}: joint 0 is not a free joint; fixed-base models are not supported"
+            )
         self.qpos_offset = 7 if self.has_free_joint else 0
 
         self.num_bodies = self.model.nbody
@@ -89,7 +94,7 @@ class MujocoKinematics:
             if joint_id == -1:
                 raise ValueError(f"Joint {joint_name} not found in the model.")
             qpos_addr = self.model.jnt_qposadr[joint_id]
-            self.joint_qpos_indices.append(int(qpos_addr))
+            self.joint_qpos_indices.append(int(qpos_addr)) # mapping from joint_names to joint_qpos_indices
 
         logger.debug(f"[MujocoKinematics] set fk with {self.num_joints} joints")
 
@@ -152,13 +157,13 @@ class MujocoKinematics:
         body_info_tensor = None
         for i in range(offset, self.model.nbody):
             name = mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_BODY, i)  # pyright: ignore[reportAttributeAccessIssue]
-            pos = self.data.xpos[i].copy()
+            pos = self.data.xpos[i].copy() # cartesian
             quat = self.data.xquat[i].copy()[[1, 2, 3, 0]]  # wxyz -> xyzw
-            # cvel = [ang(3), lin(3)], where lin is the velocity of the point at the subtree COM of the
-            # kinematic root (i.e. the whole-robot COM), not of this body. Shift it to this body's own COM.
-            ang_vel = self.data.cvel[i][0:3].copy()
-            com_offset = self.data.xipos[i] - self.data.subtree_com[self.model.body_rootid[i]]
-            lin_vel = self.data.cvel[i][3:] + np.cross(ang_vel, com_offset)
+            # Velocity of the body's COM, [ang(3), lin(3)]; flg_local=0 -> world-aligned axes
+            vel = np.zeros(6, dtype=np.float64)
+            mujoco.mj_objectVelocity(self.model, self.data, mujoco.mjtObj.mjOBJ_BODY, i, vel, 0)  # pyright: ignore[reportAttributeAccessIssue]
+            ang_vel = vel[0:3]
+            lin_vel = vel[3:6]
             body_info[name] = {
                 "pos": pos,
                 "quat": quat,
