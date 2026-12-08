@@ -206,8 +206,8 @@ class RealWorld(BaseSim):
     def apply_action(self, action):
         self.act = action.copy()
         action = action.squeeze(0)
-        is_mosaic = getattr(self.cfg.control, 'is_mosaic', False)
-        if is_mosaic:
+        action_is_absolute = getattr(self.cfg.control, 'action_is_absolute', False)
+        if action_is_absolute:
             dof_target_pos = action.copy()
         else:
             # Update default joint angles from reference motion if enabled and available
@@ -271,7 +271,7 @@ class RealWorld(BaseSim):
         print("real_world")
         self.get_state()
         if refresh:
-            is_mosaic = getattr(self.cfg.control, 'is_mosaic', False)
+            action_is_absolute = getattr(self.cfg.control, 'action_is_absolute', False)
             # Handle init_ref_dof_pos if provided
             current_default_angles = self.default_angles.copy()[self.active_dof_idx]
             if init_ref_dof_pos is not None:
@@ -286,9 +286,9 @@ class RealWorld(BaseSim):
                             if idx < len(ref_dof_pos_flat) and idx < len(current_default_angles):
                                 current_default_angles[idx] = ref_dof_pos_flat[idx]
             
-            # is_mosaic: move to the pose handed in by the env (the motion's first frame)
+            # absolute targets: move to the absolute pose handed in by the env (MosaicEnv: the motion's first frame)
             goal_pos = current_default_angles.copy()
-            if is_mosaic and init_ref_dof_pos is not None:
+            if action_is_absolute and init_ref_dof_pos is not None:
                 goal_pos = np.asarray(init_ref_dof_pos, dtype=goal_pos.dtype).reshape(-1)[self.active_dof_idx]
 
             logger.info('Calibraiting..., Press R2 to continue')
@@ -306,13 +306,13 @@ class RealWorld(BaseSim):
             while np.max(np.abs(target))>0.01:
                 target-=np.clip(target, -0.05, 0.05)
                 target_seq += [copy.deepcopy(target)]
-            if is_mosaic:
+            if action_is_absolute:
                 target_seq += [np.zeros_like(target)]  # end exactly on the goal
                 policy_gains = (self.kps, self.kds)
                 self.kps, self.kds = self.calib_kps, self.calib_kds
             for tgt in target_seq:
                 step_start=time.time()
-                if is_mosaic:
+                if action_is_absolute:
                     self.apply_action((goal_pos + tgt)[None,])  # absolute joint targets
                 else:
                     self.apply_action((tgt/self.cfg.control.action_scale)[None,])  # offsets from the default pose
@@ -320,7 +320,7 @@ class RealWorld(BaseSim):
                 time_till_next_step = self.high_dt - (time.time()-step_start)
                 if time_till_next_step>0:
                     time.sleep(time_till_next_step)
-            if is_mosaic:
+            if action_is_absolute:
                 self.kps, self.kds = policy_gains
             logger.info('Calibration Done. Press R2 to continue')
             while True:

@@ -21,7 +21,7 @@ robot:
     use_teleop: false
     viewer: false
     real_time: false
-    is_mosaic: true
+    action_is_absolute: true
     update_with_fk: true
 
 sim:

@@ -10,6 +10,6 @@ torque_clip_value: [
 
 use_residual: False
 residual_joint_indices: []
-is_mosaic: False
+action_is_absolute: False  # True: apply_action gets absolute joint targets; False: default pose + action * action_scale
 update_with_fk: False
 

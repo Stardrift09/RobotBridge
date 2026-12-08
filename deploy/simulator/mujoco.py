@@ -198,10 +198,10 @@ class Mujoco(BaseSim):
             self.sim_start_time = self.mujoco_data.time
 
         self.act = action.copy()
-        is_mosaic = getattr(self.cfg.control, 'is_mosaic', False)
+        action_is_absolute = getattr(self.cfg.control, 'action_is_absolute', False)
         
         # 2. compute target pos
-        if is_mosaic:
+        if action_is_absolute:
             tgt_dof_pos = action
         else:
             current_default_angles = self.default_angles[self.active_dof_idx].copy()

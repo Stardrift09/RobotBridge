@@ -196,8 +196,8 @@ class RealWorld(BaseSim):
     def apply_action(self, action):
         self.act = action.copy()
         action = action.squeeze(0)
-        is_mosaic = getattr(self.cfg.control, 'is_mosaic', False)
-        if is_mosaic:
+        action_is_absolute = getattr(self.cfg.control, 'action_is_absolute', False)
+        if action_is_absolute:
             dof_target_pos = action.copy()
         else:
             # Update default joint angles from reference motion if enabled and available

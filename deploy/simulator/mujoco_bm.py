@@ -51,7 +51,7 @@ class MujocoBM(Mujoco):
             self.real_start_time = time.perf_counter()
             self.sim_start_time = self.mujoco_data.time
         self.act = action.copy()
-        tgt_dof_pos = action  # is_mosaic: action is the PD target (sim joint order)
+        tgt_dof_pos = action  # action_is_absolute: the action is the PD target (sim joint order)
         torque_limit = np.array(self.cfg.control.torque_clip_value, dtype=np.float32)
         for _ in range(self.decimation):
             all_dof_pos = self.mujoco_data.qpos[7:].astype(np.float32)
