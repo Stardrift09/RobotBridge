@@ -211,7 +211,10 @@ class RealWorld(BaseSim):
         action = action.squeeze(0)
         action_is_absolute = getattr(self.cfg.control, 'action_is_absolute', False)
         if action_is_absolute:
-            dof_target_pos = action.copy()
+            # same layout as the offset branch: fill the active joints, then reorder to the robot's motor order
+            dof_target_pos = self.default_angles.copy()
+            dof_target_pos[self.active_dof_idx] = action  # frozen joints stay at the default pose
+            dof_target_pos = dof_target_pos[self.idx_p2r]
         else:
             # Update default joint angles from reference motion if enabled and available
             current_default_angles = self.default_angles[self.active_dof_idx].copy()
