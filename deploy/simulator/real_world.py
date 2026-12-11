@@ -32,6 +32,7 @@ class RealWorld(BaseSim):
     def _setup(self):
         super()._setup()
         self.lc = lcm.LCM('udpm://239.255.76.67:7667?ttl=255')
+        self._period_end = None  # end of the current control period; apply_action() returns at it
     
     def _load_asset(self):
         super()._load_asset()
@@ -249,6 +250,24 @@ class RealWorld(BaseSim):
         cmd.timestamp_us = int(time.time()*10**6)
         
         self.lc.publish("pd_plustau_targets", cmd.encode())
+        self._wait_for_period_end()
+
+    def _wait_for_period_end(self):
+        """Return when the current control period (high_dt) ends, as a MuJoCo step of high_dt does.
+
+        The state read after an action is then the one the robot reached under it, as in sim. Returning right after
+        publishing would give the policy a state one period old by the time it computes the next action.
+        Periods follow a fixed schedule, so computing the next action counts towards the next period.
+        """
+        if self._period_end is None:  # first command, or after calibrate() waited for R2
+            self._period_end = time.time() + self.high_dt
+        time_until_period_end = self._period_end - time.time()
+        if time_until_period_end > 0:
+            time.sleep(time_until_period_end)
+            self._period_end += self.high_dt
+        else:
+            logger.warning(f"Time until next step is negative: {time_until_period_end}")
+            self._period_end = time.time() + self.high_dt
 
     def poll(self, cb=None):
         t = time.time()
@@ -304,6 +323,7 @@ class RealWorld(BaseSim):
                     logger.info('R2 button pressed, Start Calibrating...')
                     self.right_lower_right_switch_pressed = False
                     break
+            self._period_end = None  # restart the control period schedule after the wait
 
             self.get_state()  # the pose may have changed while waiting for the button
             cur_dof_pos = self.dof_pos.copy()
@@ -315,16 +335,12 @@ class RealWorld(BaseSim):
             if action_is_absolute:
                 target_seq += [np.zeros_like(target)]  # end exactly on the goal
             for tgt in target_seq:
-                step_start=time.time()
                 if action_is_absolute:
                     # asset gains: the policy's softer gains (set by MosaicEnv) cannot hold the pose without the policy
                     self.apply_action((goal_pos + tgt)[None,], kps=self.calib_kps, kds=self.calib_kds)  # absolute joint targets
                 else:
                     self.apply_action((tgt/self.cfg.control.action_scale)[None,])  # offsets from the default pose
                 self.get_state()
-                time_till_next_step = self.high_dt - (time.time()-step_start)
-                if time_till_next_step>0:
-                    time.sleep(time_till_next_step)
             logger.info('Calibration Done. Press R2 to continue')
             while True:
                 time.sleep(0.01)
@@ -338,6 +354,7 @@ class RealWorld(BaseSim):
                         self.reset_heading()
                         self.reset_teleop()
                     break
+            self._period_end = None  # restart the control period schedule after the wait
                 
         else:
             raise NotImplementedError

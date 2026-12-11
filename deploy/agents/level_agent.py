@@ -1,4 +1,3 @@
-import time
 import numpy as np
 import torch
 from loguru import logger
@@ -18,10 +17,8 @@ class LevelAgent:
         self.policy.eval()
         logger.info(f"Loading LEVEL TorchScript policy from {self.config.checkpoint}")
 
-        self.time = 0.0
 
     def run(self):
-        self.time = time.time()
         obs_buf_dict = self.env.reset()
 
         while True:
@@ -31,11 +28,4 @@ class LevelAgent:
 
             obs_buf_dict = self.env.step(action)
 
-            if self.env.simulator.is_real:
-                time_until_next_step = self.env.simulator.high_dt - (time.time() - self.time)
-                if time_until_next_step > 0:
-                    time.sleep(time_until_next_step)
-                else:
-                    logger.warning(f"step timeout {time_until_next_step:.4f}s")
-            self.time = time.time()
 

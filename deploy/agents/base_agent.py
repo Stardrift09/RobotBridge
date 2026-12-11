@@ -8,7 +8,6 @@ import os
 class BaseAgent:
     def __init__(self, config, env):
         self.config = config
-        self.time = 0
         self.print_cnt = 0
         self.env = env
         self.device = self.config.get('device', 'cpu')
@@ -47,7 +46,6 @@ class BaseAgent:
             )
     
     def run(self):
-        self.time = time.time()
         obs_buf_dict = self.env.reset()
         while True:
             for key in obs_buf_dict:
@@ -55,10 +53,3 @@ class BaseAgent:
             action = self.policy.run(None, {key: obs_buf_dict[key].cpu().numpy() for key in obs_buf_dict})[0]
             start=time.time()
             obs_buf_dict = self.env.step(action)
-            if self.env.simulator.is_real:
-                time_until_next_step = self.env.simulator.high_dt - (time.time() - self.time)
-                if time_until_next_step>0:
-                    time.sleep(time_until_next_step)
-                else:
-                    logger.warning(f'Time until next step is negative: {time_until_next_step}')
-            self.time=time.time()

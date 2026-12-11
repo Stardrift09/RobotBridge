@@ -1,5 +1,3 @@
-import time
-
 import numpy as np
 from loguru import logger
 
@@ -26,7 +24,6 @@ class MosaicAgent(BaseAgent):
 
     def run(self):
         obs_buf_dict = self.env.reset()
-        self.time = time.time()
         while True:
             inputs = {key: obs_buf_dict[key].astype(np.float32) for key in obs_buf_dict}
             if self.needs_time_step:
@@ -35,20 +32,12 @@ class MosaicAgent(BaseAgent):
             action = ort_outputs[0]
 
             obs_buf_dict = self.env.step(action)
-            if self.env.simulator.is_real:
-                time_until_next_step = self.env.simulator.high_dt - (time.time() - self.time)
-                if time_until_next_step > 0:
-                    time.sleep(time_until_next_step)
-                else:
-                    logger.warning(f"Time until next step is negative: {time_until_next_step}")
-            self.time = time.time()
 
             if self.env.motion_loader.cur_motion_end:
                 obs_buf_dict = self.env.next_motion()
             
     def run_eval(self):
         obs_buf_dict = self.env.reset()
-        self.time = time.time()
         while True:
             inputs = {key: obs_buf_dict[key].astype(np.float32) for key in obs_buf_dict}
             if self.needs_time_step:
@@ -57,13 +46,6 @@ class MosaicAgent(BaseAgent):
             action = ort_outputs[0]
 
             obs_buf_dict = self.env.step(action)
-            if self.env.simulator.is_real:
-                time_until_next_step = self.env.simulator.high_dt - (time.time() - self.time)
-                if time_until_next_step > 0:
-                    time.sleep(time_until_next_step)
-                else:
-                    logger.warning(f"Time until next step is negative: {time_until_next_step}")
-            self.time = time.time()    
 
             if self.env.motion_loader.cur_motion_end:
                 obs_buf_dict = self.env.next_motion()

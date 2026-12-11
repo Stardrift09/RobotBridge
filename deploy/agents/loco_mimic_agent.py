@@ -3,7 +3,6 @@ Agent that manages switching between locomotion and mimic policies with smooth i
 Inspired by RoboJuDo's RlLocoMimicPipeline.
 """
 
-import time
 from enum import Enum, auto
 from typing import Optional
 
@@ -195,7 +194,6 @@ class LocoMimicAgent(BaseAgent):
         self.config = config
         self.env = env
         self.device = self.config.get("device", "cpu")
-        self.time = 0.0
         
         # Load policies
         self._load_locomotion_policy()
@@ -277,7 +275,6 @@ class LocoMimicAgent(BaseAgent):
 
     def run(self):
         """Main agent loop."""
-        self.time = time.time()
         obs_buf_dict = self.env.reset()
         
         step_count = 0
@@ -308,15 +305,6 @@ class LocoMimicAgent(BaseAgent):
                 # Observation was recomputed in set_policy_mode(), get the updated dict
                 obs_buf_dict = self.env.obs_buf_dict
             
-            # Timing control for real robot
-            if self.env.simulator.is_real:
-                time_until_next_step = self.env.simulator.high_dt - (time.time() - self.time)
-                if time_until_next_step > 0:
-                    time.sleep(time_until_next_step)
-                else:
-                    logger.warning(f"Step timeout: {time_until_next_step:.4f}s")
-            
-            self.time = time.time()
             step_count += 1
             
             # Auto-switch demo (optional): switch to mimic after N steps, then back
