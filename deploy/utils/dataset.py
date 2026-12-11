@@ -86,10 +86,11 @@ class MotionLoader:
             self.joint_pos = self.fill_zeros_at_indices(self.joint_pos, self.zero_padding_list)
             self.joint_vel = self.fill_zeros_at_indices(self.joint_vel, self.zero_padding_list)
 
-        self._body_pos_w = data["body_pos_w"][1:]
-        self._body_quat_w = data["body_quat_w"][1:]
-        self._body_lin_vel_w = data["body_lin_vel_w"][1:]
-        self._body_ang_vel_w = data["body_ang_vel_w"][1:]
+        # Select the tracked bodies once here: selecting them on every access copied all frames of the motion.
+        self._body_pos_w = data["body_pos_w"][1:, self._body_indexes]
+        self._body_quat_w = data["body_quat_w"][1:, self._body_indexes]
+        self._body_lin_vel_w = data["body_lin_vel_w"][1:, self._body_indexes]
+        self._body_ang_vel_w = data["body_ang_vel_w"][1:, self._body_indexes]
         self.time_step_total = self.joint_pos.shape[0]
 
     def next_motion(self) -> bool:
@@ -105,20 +106,20 @@ class MotionLoader:
 
     @property
     def body_pos_w(self) -> np.ndarray:
-        return self._body_pos_w[:, self._body_indexes]
+        return self._body_pos_w
 
     @property
     def body_quat_w(self) -> np.ndarray:
         "xyzw"
-        return self._body_quat_w[:, self._body_indexes]
+        return self._body_quat_w
 
     @property
     def body_lin_vel_w(self) -> np.ndarray:
-        return self._body_lin_vel_w[:, self._body_indexes]
+        return self._body_lin_vel_w
 
     @property
     def body_ang_vel_w(self) -> np.ndarray:
-        return self._body_ang_vel_w[:, self._body_indexes]
+        return self._body_ang_vel_w
     
 
 
